@@ -351,6 +351,7 @@
   <button id="btn-print" type="button" data-ar="طباعة" data-en="Print">طباعة</button>
   <button id="btn-pdf" type="button" data-ar="حفظ نسخة PDF" data-en="Save PDF copy">حفظ نسخة PDF</button>
   <button id="btn-send" type="button" class="primary"></button>
+  <button id="btn-repdf" type="button" style="display:none">🔄 <span data-ar="تحديث ملف PDF في السجل" data-en="Refresh PDF in the log">تحديث ملف PDF في السجل</span></button>
 </div>
 
 <div id="landing" class="landing" style="display:none">
@@ -1239,6 +1240,7 @@ function applyStage(){
   const btn=$('btn-send');
   if(STAGE<4){ btn.style.display=''; btn.textContent=ar?STAGE_DEF[STAGE].send_ar:STAGE_DEF[STAGE].send_en; }
   else btn.style.display='none';
+  $('btn-repdf').style.display = (STAGE>=4 && REPORT_KEY) ? '' : 'none';
   // status line (also printed in the PDF)
   const hist=HISTORY.map(h=>`<span style="white-space:nowrap">✔ ${ar?STAGE_DEF[h.stage].ar:STAGE_DEF[h.stage].en}: <bdi>${h.name||'—'}</bdi> — <bdi dir="ltr">${h.at}</bdi></span>`).join(' &nbsp;•&nbsp; ');
   $('status-cell').innerHTML=`<b>${STATUS_TXT[STAGE][ar?0:1]}</b>${hist?'<br><span class="hist">'+hist+'</span>':''}`;
@@ -1326,6 +1328,24 @@ function showOnlineModal(nextStage, msg){
   $('sm-file').textContent=ar?'تنزيل نسخة PDF':'Download a PDF copy';
   $('send-modal').style.display='flex';
 }
+/* تقرير مكتمل: إعادة إنشاء ملف PDF (مثلاً بعد إصلاح الصور) وحفظه في السجل بدل القديم — نفس البيانات بدون تغيير المرحلة */
+async function refreshPdf(){
+  const ar=LANG==='ar'; if(STAGE<4 || !REPORT_KEY) return;
+  if(!confirm(ar?'إنشاء ملف PDF جديد لهذا التقرير وحفظه في السجل بدل الملف القديم؟':'Create a new PDF for this report and save it in the log?')) return;
+  const busy=$('pdf-busy'), t=busy.querySelector('span'), o=t.textContent; t.textContent=ar?'جاري إنشاء الملف وحفظه...':'Creating and saving...'; busy.style.display='flex';
+  try{
+    const state=getState(true), pages=[await renderReportCanvas(''), ...(await photoPages())];
+    const blob=buildPdf(pages, strToB64(JSON.stringify(state)), ''), name=pdfName().replace(/\.pdf$/,'-final.pdf'); LAST_PDF={blob,name};
+    const res=await apiSave({action:'save', id:$('report-no').value, key:REPORT_KEY, fromStage:STAGE, state, pdf:await blobToB64(blob), pdfName:name, summary:reportSummary(), link:onlineLink()});
+    if(!res||!res.ok) throw res||{error:'unknown'};
+    alert(ar?'✔ تم تحديث ملف PDF في السجل':'✔ PDF updated in the log');
+  }catch(err){ console.error(err); const c=err&&err.error;
+    alert(c==='forbidden'?(ar?'لا يمكنك تعديل تقرير كتبه موظف آخر.':'You cannot edit a report written by another employee.')
+      : c==='AUTH'?(ar?'انتهت مدة الدخول — سجّل الدخول ثم حاول مرة ثانية.':'Session expired — sign in and try again.')
+      : (ar?'تعذّر الحفظ ('+(c||'')+')':'Save failed ('+(c||'')+')')); }
+  finally{ busy.style.display='none'; t.textContent=o; }
+}
+$('btn-repdf').addEventListener('click',refreshPdf);
 async function sendStageOnline(){
   if(STAGE>3 || !validateStage()) return;
   const ar=LANG==='ar';
@@ -1386,7 +1406,7 @@ async function openOnline(draft){
     $('landing').style.display='none'; $('report').style.display=''; $('photo-page').style.display='';
     setState(st); sigs.forEach(s=>s.size()); autosave();
     try{ history.replaceState(null,'',toolBaseUrl()); }catch(e){}   // إعادة فتح الصفحة تبدأ تقريراً جديداً
-    if(STAGE===4) setTimeout(()=>alert(ar?'هذا التقرير مكتمل ومعتمد — للعرض فقط.':'This report is completed and approved — view only.'),300);
+    if(STAGE===4) setTimeout(()=>alert(ar?'هذا التقرير مكتمل ومعتمد — للعرض فقط.\n\nلو ملف PDF المحفوظ فيه مشكلة اضغط «🔄 تحديث ملف PDF في السجل».':'This report is completed and approved — view only.'),300);
   }catch(err){
     const nf = err && (err.error==='not_found'||err.error==='bad_key');
     landingStatus(ar?'تعذّر فتح التقرير':'Could not open the report',
@@ -1732,6 +1752,7 @@ function renderLog(){
         ${r.by?'كاتب التقرير: '+escH(r.by)+'<br>':''}<bdi dir="ltr">${escH(r.id)}</bdi><br>آخر تحديث: <bdi dir="ltr">${escH(r.updated)}</bdi>
       </div>
       <div class="log-btns">
+        ${r.link?`<a href="${escH(r.link)}">${'فتح التقرير'}</a>`:''}
         ${r.pdfUrl?`<a href="${escH(r.pdfUrl)}" data-pdf="${escH(r.id)}" target="_blank" rel="noopener">PDF</a>`:''}
       </div>
     </div>`).join('') : '<div class="log-empty">لا توجد تقارير</div>';
