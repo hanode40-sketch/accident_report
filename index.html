@@ -1028,6 +1028,8 @@ async function renderReportCanvas(banner){
   const sCv=src.querySelectorAll('.sig-box canvas'), cCv=clone.querySelectorAll('.sig-box canvas');
   // التوقيع يؤخذ من البيانات المحفوظة (اللوحة قد تكون مخفية عند الإرسال المباشر من صفحة التعبئة)
   sCv.forEach((cv,i)=>{ const im=document.createElement('img'); const d=sigs[i]&&sigs[i].data; im.src=d||cv.toDataURL('image/png'); cCv[i].replaceWith(im); });
+  // الصور داخل SVG ما تتحمّل من روابط خارجية (الشعار ورسم الحافلة) — نحولها لبيانات مضمّنة قبل الرسم
+  await Promise.all([...clone.querySelectorAll('img')].map(async im=>{ const u=im.getAttribute('src')||''; if(!u||/^data:/.test(u)) return; im.setAttribute('src', await inlineImg(u)); }));
   clone.id='report-pdf'; clone.style.display='';
   if(banner){
     const bn=document.createElement('div');
@@ -1064,6 +1066,13 @@ async function renderReportCanvas(banner){
   const draw=()=>{ ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height); ctx.drawImage(img,0,0,W*S,H*S); };
   draw(); await new Promise(r=>setTimeout(r,150)); draw();
   return cv;
+}
+const IMG_CACHE={};
+async function inlineImg(u){
+  const abs=new URL(u,location.href).href; if(IMG_CACHE[abs]) return IMG_CACHE[abs];
+  try{ const b=await (await fetch(abs)).blob();
+    return IMG_CACHE[abs]=await new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=no; r.readAsDataURL(b); }); }
+  catch(e){ return abs; }
 }
 async function photoPages(){
   // A4 @ 200dpi, صورتين في الصفحة (بدل 6) عشان التفاصيل مثل رقم الحافلة تكون واضحة
