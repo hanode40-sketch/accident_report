@@ -1695,6 +1695,18 @@ if(SINGLE_STAGE) document.querySelectorAll('#log-filter button[data-f="2"],#log-
 $('pin-ok').addEventListener('click',()=>{ const v=$('pin-input').value.trim(); if(v) tryPin(v); });
 $('pin-input').addEventListener('keydown',e=>{ if(e.key==='Enter') $('pin-ok').click(); });
 $('pin-cancel').addEventListener('click',()=>$('pin-modal').style.display='none');
+/* ملف PDF: ينقرأ من السكربت بعد التحقق من الصلاحية (الملف في Drive يبقى خاص) — لو السكربت قديم يفتح الرابط مثل قبل */
+document.addEventListener('click',async e=>{
+  const a=e.target.closest('a[data-pdf]'); if(!a) return; e.preventDefault();
+  const w=window.open('','_blank'); if(w) w.document.write('<p style="font:16px Tahoma;text-align:center;margin-top:40px">⏳ جاري فتح التقرير...</p>');
+  try{
+    const r=await (await fetch(API_URL+'?action=pdf&id='+encodeURIComponent(a.dataset.pdf)+'&authToken='+encodeURIComponent(authToken()))).json();
+    if(r.ok&&r.b64){ const bin=atob(r.b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+      const url=URL.createObjectURL(new Blob([u8],{type:'application/pdf'})); if(w) w.location.href=url; else location.href=url; return; }
+    if(r.error==='bad_action'){ if(w) w.location.href=a.href; else window.open(a.href,'_blank'); return; }
+    if(w) w.close(); alert(r.error==='forbidden'?'ليس لديك صلاحية على هذا التقرير':r.error==='AUTH'?'انتهت مدة الدخول — سجّل الدخول من جديد':'تعذّر فتح الملف ('+(r.error||'')+')');
+  }catch(err){ if(w) w.close(); alert('تعذّر الاتصال — تأكد من الإنترنت'); }
+});
 function escH(s){ return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function renderLog(){
   const q=$('log-search').value.trim().toLowerCase();
@@ -1711,7 +1723,7 @@ function renderLog(){
         ${r.by?'كاتب التقرير: '+escH(r.by)+'<br>':''}<bdi dir="ltr">${escH(r.id)}</bdi><br>آخر تحديث: <bdi dir="ltr">${escH(r.updated)}</bdi>
       </div>
       <div class="log-btns">
-        ${r.pdfUrl?`<a href="${escH(r.pdfUrl)}" target="_blank" rel="noopener">PDF</a>`:''}
+        ${r.pdfUrl?`<a href="${escH(r.pdfUrl)}" data-pdf="${escH(r.id)}" target="_blank" rel="noopener">PDF</a>`:''}
       </div>
     </div>`).join('') : '<div class="log-empty">لا توجد تقارير</div>';
 }
