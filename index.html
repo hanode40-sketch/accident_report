@@ -332,6 +332,8 @@
     .w-bottom .big-btn{max-width:640px}
     #logview .log-list,#log-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
   }
+.log-range{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.log-range label{flex:1;min-width:140px;display:flex;align-items:center;gap:6px;font-size:14px}.log-range input{flex:1;padding:8px;border:1px solid #d0d5dd;border-radius:10px;font:inherit}
+.log-xls{width:100%;margin-top:10px;justify-content:center;font-weight:700;font-size:15px;padding:11px 14px;border-radius:12px;background:#14864b;color:#fff;border-color:#14864b}
 </style>
 </head>
 <body>
@@ -499,7 +501,9 @@
       <button type="button" data-f="3">الأسطول</button>
       <button type="button" data-f="4">مكتمل</button>
     </div>
+    <div class="log-range"><label>من <input type="date" id="log-from"></label><label>إلى <input type="date" id="log-to"></label></div>
     <div class="log-count" id="log-count"></div>
+    <button type="button" id="log-xls" class="pbtn log-xls">⬇️ تقرير Excel (حسب البحث والفلتر)</button>
   </div>
   <div id="log-list"></div>
   <button type="button" id="log-lock" class="pbtn log-lock">🔒 قفل السجل</button>
@@ -1737,10 +1741,17 @@ document.addEventListener('click',async e=>{
   }catch(err){ if(w) w.close(); alert('تعذّر الاتصال — تأكد من الإنترنت'); }
 });
 function escH(s){ return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+// تاريخ الحادث بأي صيغة (2026-12-03 أو 03/12/2026) → yyyy-mm-dd
+function accISO(v){ v=String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)); let m=v.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/); if(m) return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  m=v.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):''; }
+function logList(){
+  const q=$('log-search').value.trim().toLowerCase(), f=$('log-from').value, t=$('log-to').value;
+  return (LOG_DATA||[]).filter(r=>(LOG_FILTER==='all'||String(r.stage)===LOG_FILTER) &&
+    (!q || [r.id,r.bus,r.driver,r.driverId,r.garage].join(' ').toLowerCase().includes(q)) &&
+    (!f&&!t || (d=>d&&(!f||d>=f)&&(!t||d<=t))(accISO(r.accDate))));
+}
 function renderLog(){
-  const q=$('log-search').value.trim().toLowerCase();
-  const list=(LOG_DATA||[]).filter(r=>(LOG_FILTER==='all'||String(r.stage)===LOG_FILTER) &&
-    (!q || [r.id,r.bus,r.driver,r.driverId,r.garage].join(' ').toLowerCase().includes(q)));
+  const list=logList();
   $('log-count').textContent=list.length+' تقرير';
   $('log-list').innerHTML = list.length ? list.map(r=>`
     <div class="log-item">
@@ -1757,6 +1768,26 @@ function renderLog(){
       </div>
     </div>`).join('') : '<div class="log-empty">لا توجد تقارير</div>';
 }
+async function exportLogXls(){
+  const list=logList(), btn=$('log-xls'); if(!list.length){ alert('لا توجد تقارير للتصدير'); return; }
+  btn.disabled=true; const o=btn.textContent; btn.textContent='⏳ جاري إنشاء الملف...';
+  try{
+    if(!window.ExcelJS) await new Promise((ok,no)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'; sc.onload=ok; sc.onerror=no; document.head.appendChild(sc); });
+    const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('تقارير الحوادث'); ws.views=[{rightToLeft:true,state:'frozen',ySplit:1}];
+    ws.columns=[['رقم التقرير','id',22],['تاريخ الحادث','accDate',14],['رقم الحافلة','bus',12],['السائق','driver',28],['رقم الإقامة','driverId',14],['الكراج','garage',14],['الحالة','status',18],
+      ['التكلفة (ريال)','cost',14],['على السائق (ريال)','driverCost',16],['كاتب التقرير','by',22],['آخر تحديث','updated',18]].map(c=>({header:c[0],key:c[1],width:c[2]}));
+    ws.getRow(1).eachCell(c=>{ c.font={bold:true,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F3F7A'}}; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; });
+    const num=v=>{ const n=parseFloat(String(v||'').replace(/[^\d.]/g,'')); return isNaN(n)?'':n; };
+    list.forEach(r=>ws.addRow({id:r.id,accDate:r.accDate||'',bus:r.bus||'',driver:r.driver||'',driverId:r.driverId||'',garage:r.garage||'',status:r.status||'',cost:num(r.cost),driverCost:num(r.driverCost),by:r.by||'',updated:r.updated||''}));
+    const tot=ws.addRow({driver:'الإجمالي ('+list.length+' تقرير)',cost:list.reduce((a,r)=>a+(+num(r.cost)||0),0),driverCost:list.reduce((a,r)=>a+(+num(r.driverCost)||0),0)}); tot.font={bold:true};
+    const buf=await wb.xlsx.writeBuffer(), a=document.createElement('a'), f=$('log-from').value, t=$('log-to').value;
+    a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    a.download='تقارير_الحوادث'+(f||t?'_'+(f||'')+'_'+(t||''):'')+'.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  }catch(e){ alert('تعذّر إنشاء ملف Excel — تأكد من الإنترنت'); }
+  btn.disabled=false; btn.textContent=o;
+}
+$('log-xls').addEventListener('click',exportLogXls);
+['log-from','log-to'].forEach(id=>$(id).addEventListener('change',renderLog));
 function showLog(){ document.body.classList.add('mode-log'); $('logview').style.display=''; renderLog(); window.scrollTo({top:0}); }
 function hideLog(){ document.body.classList.remove('mode-log'); $('logview').style.display='none'; setView(); window.scrollTo({top:0}); }
 $('log-back').addEventListener('click',hideLog);
