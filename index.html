@@ -396,11 +396,11 @@
     <div class="e-logo"><img src="logo.png?v=1" alt="Northwest Bus"></div>
     <div class="e-title">تقرير حادث</div>
     <div class="e-sub">Accident Report</div>
-    <div class="e-repno">رقم التقرير <bdi dir="ltr" id="w-repno"></bdi></div>
+    <div class="e-repno"><span data-ar="رقم التقرير" data-en="Report No.">رقم التقرير</span> <bdi dir="ltr" id="w-repno"></bdi></div>
   </div>
   <div class="e-actions">
-    <button type="button" id="w-new" class="main">تقرير جديد</button>
-    <button type="button" id="w-log">سجل التقارير</button>
+    <button type="button" id="w-new" class="main" data-ar="تقرير جديد" data-en="New report">تقرير جديد</button>
+    <button type="button" id="w-log" data-ar="سجل التقارير" data-en="Reports log">سجل التقارير</button>
   </div>
 
   <section class="e-card">
@@ -491,19 +491,19 @@
     <div class="e-sub">Reports Log</div>
   </div>
   <div class="e-actions" style="grid-template-columns:1fr">
-    <button type="button" id="log-back" class="main">➜ رجوع</button>
+    <button type="button" id="log-back" class="main" data-ar="➜ رجوع" data-en="← Back">➜ رجوع</button>
   </div>
   <div class="e-card log-tools">
-    <input id="log-search" class="wi" placeholder="بحث: رقم الحافلة، السائق، رقم التقرير">
+    <input id="log-search" class="wi" placeholder="بحث: رقم الحافلة، السائق، رقم التقرير" data-ph-ar="بحث: رقم الحافلة، السائق، رقم التقرير" data-ph-en="Search: bus no., driver, report no.">
     <div class="seg log-filter" id="log-filter">
-      <button type="button" data-f="all" class="on">الكل</button>
-      <button type="button" data-f="2">الصيانة</button>
-      <button type="button" data-f="3">الأسطول</button>
-      <button type="button" data-f="4">مكتمل</button>
+      <button type="button" data-f="all" class="on" data-ar="الكل" data-en="All">الكل</button>
+      <button type="button" data-f="2" data-ar="الصيانة" data-en="Maintenance">الصيانة</button>
+      <button type="button" data-f="3" data-ar="الأسطول" data-en="Fleet">الأسطول</button>
+      <button type="button" data-f="4" data-ar="مكتمل" data-en="Completed">مكتمل</button>
     </div>
-    <div class="log-range"><label>من <input type="date" id="log-from"></label><label>إلى <input type="date" id="log-to"></label></div>
+    <div class="log-range"><label><span data-ar="من" data-en="From">من</span> <input type="date" id="log-from"></label><label><span data-ar="إلى" data-en="To">إلى</span> <input type="date" id="log-to"></label></div>
     <div class="log-count" id="log-count"></div>
-    <button type="button" id="log-xls" class="pbtn log-xls">⬇️ تقرير Excel (حسب البحث والفلتر)</button>
+    <button type="button" id="log-xls" class="pbtn log-xls" data-ar="⬇️ تقرير Excel (حسب البحث والفلتر)" data-en="⬇️ Excel report (by search &amp; filter)">⬇️ تقرير Excel (حسب البحث والفلتر)</button>
   </div>
   <div id="log-list"></div>
   <button type="button" id="log-lock" class="pbtn log-lock">🔒 قفل السجل</button>
@@ -1752,7 +1752,7 @@ function logList(){
 }
 function renderLog(){
   const list=logList();
-  $('log-count').textContent=list.length+' تقرير';
+  $('log-count').textContent=list.length+(LANG==='en'?' reports':' تقرير');
   $('log-list').innerHTML = list.length ? list.map(r=>`
     <div class="log-item">
       <div class="log-row1"><span class="log-bus">🚌 ${escH(r.bus||'—')}</span><span class="log-badge s${r.stage}">${escH(r.status)}</span></div>
