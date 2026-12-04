@@ -333,6 +333,7 @@
     #logview .log-list,#log-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
   }
 .log-range{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.log-range label{flex:1;min-width:140px;display:flex;align-items:center;gap:6px;font-size:14px}.log-range input{flex:1;padding:8px;border:1px solid #d0d5dd;border-radius:10px;font:inherit}
+.log-del{background:#fff;color:#dc2626;border:1px solid #fca5a5;border-radius:10px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
 .log-xls{width:100%;margin-top:10px;justify-content:center;font-weight:700;font-size:15px;padding:11px 14px;border-radius:12px;background:#14864b;color:#fff;border-color:#14864b}
 </style>
 </head>
@@ -1688,7 +1689,7 @@ $('w-preview').addEventListener('click',()=>{
 $('w-new').addEventListener('click',()=>{ if(confirm('بدء تقرير جديد؟ سيتم مسح البيانات الحالية.')){ resetForm(); window.scrollTo({top:0}); } });
 if(!API_URL) $('w-log').style.display='none', $('w-new').parentNode.style.gridTemplateColumns='1fr';
 // ===== Reports log (PIN protected — the PIN is checked by the Google script, never stored in this page) =====
-let LOG_PIN='', LOG_DATA=null, LOG_FOLDER='', LOG_FILTER='all';
+let LOG_PIN='', LOG_DATA=null, LOG_FOLDER='', LOG_FILTER='all', LOG_CANDEL=false;
 function pinGet(){ try{ return sessionStorage.getItem('nwb_log_pin')||''; }catch(e){ return ''; } }
 function pinSet(v){ try{ if(v) sessionStorage.setItem('nwb_log_pin',v); else sessionStorage.removeItem('nwb_log_pin'); }catch(e){} }
 async function fetchLog(){
@@ -1704,7 +1705,7 @@ async function tryPin(pin){
   $('pin-ok').disabled=true; $('pin-err').textContent='...';
   try{
     const res=await fetchLog(pin);
-    if(res.ok){ LOG_PIN=pin; pinSet(pin); LOG_DATA=res.reports; LOG_FOLDER=res.folder; $('pin-modal').style.display='none'; showLog(); return true; }
+    if(res.ok){ LOG_PIN=pin; pinSet(pin); LOG_DATA=res.reports; LOG_FOLDER=res.folder; LOG_CANDEL=!!res.canDelete; $('pin-modal').style.display='none'; showLog(); return true; }
     $('pin-err').textContent = res.error==='bad_pin' ? 'الرقم السري غير صحيح'+(res.left!=null?' — متبقي '+res.left+' محاولات':'')
       : res.error==='locked' ? 'تم إيقاف الدخول مؤقتاً بسبب محاولات خاطئة. حاول بعد 10 دقائق.'
       : res.error==='pin_not_set' ? 'لم يتم تعيين رقم سري بعد في سكربت Google (LOG_PIN).'
@@ -1719,7 +1720,7 @@ $('w-log').addEventListener('click',async()=>{
   const busy=$('pdf-busy'), s=busy.querySelector('span'), o=s.textContent; s.textContent='جاري تحميل السجل...'; busy.style.display='flex';
   try{
     const res=await fetchLog();
-    if(res.ok){ LOG_DATA=res.reports; LOG_FOLDER=res.folder||''; showLog(); }
+    if(res.ok){ LOG_DATA=res.reports; LOG_FOLDER=res.folder||''; LOG_CANDEL=!!res.canDelete; showLog(); }
     else alert(res.error==='AUTH'?'انتهت مدة الدخول — سجّل الدخول من الشريط الأحمر ثم حاول مرة ثانية.':'تعذّر فتح السجل ('+(res.error||'')+')');
   }catch(e){ alert('تعذّر الاتصال — تأكد من الإنترنت'); }
   finally{ busy.style.display='none'; s.textContent=o; }
@@ -1766,6 +1767,7 @@ function renderLog(){
       <div class="log-btns">
         ${r.link?`<a href="${escH(r.link)}">${'فتح التقرير'}</a>`:''}
         ${r.pdfUrl?`<a href="${escH(r.pdfUrl)}" data-pdf="${escH(r.id)}" target="_blank" rel="noopener">PDF</a>`:''}
+        ${LOG_CANDEL?`<button type="button" class="log-del" data-del="${escH(r.id)}">🗑 ${LANG==='en'?'Delete':'حذف'}</button>`:''}
       </div>
     </div>`).join('') : '<div class="log-empty">لا توجد تقارير</div>';
 }
@@ -1788,6 +1790,19 @@ async function exportLogXls(){
   btn.disabled=false; btn.textContent=o;
 }
 $('log-xls').addEventListener('click',exportLogXls);
+// 🗑 حذف تقرير (لصاحب صلاحية «كامل») — بسبب إلزامي، والتقرير ينتقل لورقة «المحذوفة»
+$('log-list').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-del]'); if(!b) return; e.preventDefault();
+  const id=b.dataset.del, r=(LOG_DATA||[]).find(x=>x.id===id), en=LANG==='en';
+  const reason=prompt((en?'Delete report ':'حذف التقرير ')+id+(r&&r.bus?' — 🚌 '+r.bus:'')+'\n\n'+(en?'Reason for deletion (required):':'سبب الحذف (إلزامي):'));
+  if(reason===null) return;
+  if(reason.trim().length<3){ alert(en?'Write the reason for deletion':'اكتب سبب الحذف'); return; }
+  b.disabled=true; b.textContent='⏳';
+  try{ const j=await apiSave({action:'delete',id,reason:reason.trim()});
+    if(!j||!j.ok){ const c=j&&j.error; throw new Error(c==='forbidden_delete'?(en?'Deleting needs “Full” access':'الحذف يحتاج صلاحية «كامل»'):c==='bad_action'?(en?'The server needs the update first':'السيرفر يحتاج تحديث الكود أول'):c||''); }
+    LOG_DATA=LOG_DATA.filter(x=>x.id!==id); renderLog();
+  }catch(err){ alert((en?'Not deleted: ':'ما انحذف: ')+(err.message||'')); b.disabled=false; b.textContent='🗑 '+(en?'Delete':'حذف'); }
+});
 ['log-from','log-to'].forEach(id=>$(id).addEventListener('change',renderLog));
 function showLog(){ document.body.classList.add('mode-log'); $('logview').style.display=''; renderLog(); window.scrollTo({top:0}); }
 function hideLog(){ document.body.classList.remove('mode-log'); $('logview').style.display='none'; setView(); window.scrollTo({top:0}); }
