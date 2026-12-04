@@ -1379,6 +1379,7 @@ async function sendStageOnline(){
     STAGE=prev.stage; HISTORY=prev.history; REPORT_KEY=prev.key; applyStage();
     const code=err && err.error;
     if(code==='AUTH'){ alert(ar?'انتهت مدة الدخول. سجّل الدخول من الشريط الأحمر أعلى الصفحة ثم اضغط إرسال مرة ثانية — بياناتك محفوظة.':'Session expired. Sign in from the red bar at the top, then press Send again — your data is kept.'); return; }
+    if(code==='read_only'){ alert(ar?'صلاحيتك «عرض» فقط — ما تقدر تسجّل أو تعدّل تقرير.':'View-only access — you cannot create or edit reports.'); return; }
     if(code==='forbidden'){ alert(ar?'لا يمكنك تعديل تقرير كتبه موظف آخر.':'You cannot edit a report written by another employee.'); return; }
     if(code==='too_big'){ alert(ar?'حجم التقرير كبير جداً — احذف بعض الصور ثم حاول مرة ثانية.':'The report is too large — remove some photos and try again.'); return; }
     if(code==='stage_conflict'){ alert(ar?'هذه المرحلة تم إكمالها مسبقاً (ربما من جهاز آخر). افتح الرابط من جديد لرؤية آخر نسخة.':'This stage was already completed (maybe on another device). Reopen the link to see the latest version.'); return; }
