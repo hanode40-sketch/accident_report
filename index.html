@@ -347,13 +347,13 @@
   <span class="sp"></span>
   <span id="app-ver" style="font-size:11px;color:#999">v4.9</span>
   <span id="save-note"></span>
-  <button id="btn-new" type="button" data-ar="تقرير جديد" data-en="New report">تقرير جديد</button>
+  <button id="btn-new" type="button" class="nw-w" data-ar="تقرير جديد" data-en="New report">تقرير جديد</button>
   <button id="btn-open" type="button">📂 <span data-ar="فتح تقرير PDF" data-en="Open report PDF">فتح تقرير PDF</span></button>
   <input type="file" id="open-input" accept="application/pdf,.pdf" style="display:none">
   <button id="btn-print" type="button" data-ar="طباعة" data-en="Print">طباعة</button>
   <button id="btn-pdf" type="button" data-ar="حفظ نسخة PDF" data-en="Save PDF copy">حفظ نسخة PDF</button>
-  <button id="btn-send" type="button" class="primary"></button>
-  <button id="btn-repdf" type="button" style="display:none">🔄 <span data-ar="تحديث ملف PDF في السجل" data-en="Refresh PDF in the log">تحديث ملف PDF في السجل</span></button>
+  <button id="btn-send" type="button" class="primary nw-w"></button>
+  <button id="btn-repdf" type="button" class="nw-w" style="display:none">🔄 <span data-ar="تحديث ملف PDF في السجل" data-en="Refresh PDF in the log">تحديث ملف PDF في السجل</span></button>
 </div>
 
 <div id="landing" class="landing" style="display:none">
@@ -399,7 +399,7 @@
     <div class="e-repno"><span data-ar="رقم التقرير" data-en="Report No.">رقم التقرير</span> <bdi dir="ltr" id="w-repno"></bdi></div>
   </div>
   <div class="e-actions">
-    <button type="button" id="w-new" class="main" data-ar="تقرير جديد" data-en="New report">تقرير جديد</button>
+    <button type="button" id="w-new" class="main nw-w" data-ar="تقرير جديد" data-en="New report">تقرير جديد</button>
     <button type="button" id="w-log" data-ar="سجل التقارير" data-en="Reports log">سجل التقارير</button>
   </div>
 
@@ -467,7 +467,7 @@
   <div class="e-ver" id="e-ver"></div>
 
   <div class="w-bottom">
-    <button type="button" id="w-preview" class="big-btn">🟢 إرسال التقرير عبر واتساب</button>
+    <button type="button" id="w-preview" class="big-btn nw-w">🟢 إرسال التقرير عبر واتساب</button>
   </div>
 </div>
 
@@ -1222,7 +1222,7 @@ function applyStage(){
     if(f0){ const r=document.querySelector(`input[name=fault][value="${f0.value}"]`); if(r) r.checked=true; }
   }
   [1,2,3].forEach(s=>{
-    const d=STAGE_DEF[s], locked=(s!==STAGE);
+    const d=STAGE_DEF[s], locked=(s!==STAGE)||document.documentElement.classList.contains('nw-ro');   // «عرض»: كل الحقول مقفلة
     d.ids.forEach(id=>lockField($(id),locked));
     d.radios.forEach(n=>document.querySelectorAll(`input[name=${n}]`).forEach(r=>{ const l=r.closest('label')||r; l.classList.toggle('locked',locked); r.tabIndex=locked?-1:0; }));
     if(d.checks) document.querySelectorAll('.dmg').forEach(c=>{ c.closest('label').classList.toggle('locked',locked); c.tabIndex=locked?-1:0; });
@@ -1874,7 +1874,7 @@ function applyUserDefaults(){
   if(typeof _show==='function') window.showLog=function(){ _show.apply(this,arguments); setLogHash(true); };
   ['log-back','log-lock'].forEach(function(id){ var b=document.getElementById(id); if(b) b.addEventListener('click',function(){ setLogHash(false); }); });
   function go(){ var lv=document.getElementById('logview'), w=document.getElementById('w-log');
-    if(location.hash==='#log' && lv && lv.style.display==='none' && w && w.style.display!=='none') w.click(); }
+    if((location.hash==='#log'||document.documentElement.classList.contains('nw-ro')) && lv && lv.style.display==='none' && w && w.style.display!=='none') w.click(); }   // «عرض»: يفتح السجل مباشرة
   window.addEventListener('hashchange',go);
   setTimeout(go,300);
 })();
