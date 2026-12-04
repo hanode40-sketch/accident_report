@@ -354,6 +354,9 @@
   <button id="btn-print" type="button" data-ar="طباعة" data-en="Print">طباعة</button>
   <button id="btn-pdf" type="button" data-ar="حفظ نسخة PDF" data-en="Save PDF copy">حفظ نسخة PDF</button>
   <button id="btn-send" type="button" class="primary nw-w"></button>
+  <button id="btn-editrep" type="button" class="nw-w" style="display:none">✏️ <span data-ar="تعديل التقرير" data-en="Edit report">تعديل التقرير</span></button>
+  <button id="btn-editsave" type="button" class="primary nw-w" style="display:none">💾 <span data-ar="حفظ التعديل" data-en="Save changes">حفظ التعديل</span></button>
+  <button id="btn-editcancel" type="button" style="display:none">✕ <span data-ar="إلغاء التعديل" data-en="Cancel edit">إلغاء التعديل</span></button>
   <button id="btn-repdf" type="button" class="nw-w" style="display:none">🔄 <span data-ar="تحديث ملف PDF في السجل" data-en="Refresh PDF in the log">تحديث ملف PDF في السجل</span></button>
 </div>
 
@@ -681,7 +684,8 @@
 // Paste the Web app URL from Google Apps Script (Deploy ▸ Web app) between the quotes.
 // Leave empty to use the file-based flow (send the PDF itself).
 const API_URL='https://script.google.com/macros/s/AKfycbwoZi2ubMcKf6LvpZPpfMAdTnfctAJ7r2PxxqbSKLmZJD-vTt4zZH_WD5I37lPw7Gfyzg/exec';
-let STAGE=1, HISTORY=[], REPORT_KEY='';
+let EDITS=[];   // سجل التعديلات بعد الإكمال: [{name, at}]
+let STAGE=1, HISTORY=[], REPORT_KEY='', EDIT=false, EDIT_SNAP=null;   // EDIT: تعديل تقرير مكتمل (نسي شي)
 // ===== وضع المرحلة الواحدة: التقرير يُرسل PDF بالواتساب + نسخة في Google Drive =====
 // (مراحل الصيانة والأسطول موقوفة مؤقتاً — لإرجاعها غيّر true إلى false)
 const SINGLE_STAGE=true;
@@ -976,12 +980,12 @@ function resetForm(){
 // Full report state — saved inside the PDF and in the local draft
 function getState(withPhotos){
   const sg={}; sigs.forEach(s=>{ if(s.data) sg[s.key]=s.data; });
-  return {app:'NWB-accident', v:2, key:REPORT_KEY, preview:PREVIEW, stage:STAGE, history:HISTORY, fields:collect(), sigs:sg, photos: withPhotos===false?[]:photos};
+  return {app:'NWB-accident', v:2, key:REPORT_KEY, preview:PREVIEW, stage:STAGE, history:HISTORY, edits:EDITS, fields:collect(), sigs:sg, photos: withPhotos===false?[]:photos};
 }
 function setState(st){
   clearAll();
   restore(st.fields||{});
-  STAGE=Number(st.stage)||1; HISTORY=Array.isArray(st.history)?st.history:[]; REPORT_KEY=st.key||''; PREVIEW=!!st.preview;
+  STAGE=Number(st.stage)||1; HISTORY=Array.isArray(st.history)?st.history:[]; EDITS=Array.isArray(st.edits)?st.edits:[]; REPORT_KEY=st.key||''; PREVIEW=!!st.preview;
   photos=Array.isArray(st.photos)?st.photos:[]; renderPhotos();
   Object.keys(st.sigs||{}).forEach(k=>{ if(SIG[k]) SIG[k].set(st.sigs[k]); });
   applyStage(); pushToWizard(); setView();
@@ -1223,7 +1227,7 @@ function applyStage(){
     if(f0){ const r=document.querySelector(`input[name=fault][value="${f0.value}"]`); if(r) r.checked=true; }
   }
   [1,2,3].forEach(s=>{
-    const d=STAGE_DEF[s], locked=(s!==STAGE)||document.documentElement.classList.contains('nw-ro');   // «عرض»: كل الحقول مقفلة
+    const d=STAGE_DEF[s], locked=((s!==STAGE)&&!(EDIT&&s===1))||document.documentElement.classList.contains('nw-ro');   // «عرض»: كل الحقول مقفلة · EDIT: بيانات التقرير مفتوحة للتعديل
     d.ids.forEach(id=>lockField($(id),locked));
     d.radios.forEach(n=>document.querySelectorAll(`input[name=${n}]`).forEach(r=>{ const l=r.closest('label')||r; l.classList.toggle('locked',locked); r.tabIndex=locked?-1:0; }));
     if(d.checks) document.querySelectorAll('.dmg').forEach(c=>{ c.closest('label').classList.toggle('locked',locked); c.tabIndex=locked?-1:0; });
@@ -1233,7 +1237,7 @@ function applyStage(){
   ['driver-cost','report-no','sn-d1','sn-d2'].forEach(id=>{ $(id).readOnly=true; });
   ['d1','d2'].forEach(k=>{ $(k+'-arrow').style.display = STAGE===1 ? '' : 'none'; });
   // stage-1-only extras
-  const s1=STAGE===1;
+  const s1=STAGE===1||EDIT;
   document.querySelectorAll('.diag-tools,.hint').forEach(e=>e.style.display=s1?'':'none');
   $('diagram').style.cursor=s1?'crosshair':'default';
   $('cam-btn').style.display=s1?'':'none'; $('photo-input').closest('label').style.display=s1?'':'none';
@@ -1245,10 +1249,14 @@ function applyStage(){
   const btn=$('btn-send');
   if(STAGE<4){ btn.style.display=''; btn.textContent=ar?STAGE_DEF[STAGE].send_ar:STAGE_DEF[STAGE].send_en; }
   else btn.style.display='none';
-  $('btn-repdf').style.display = (STAGE>=4 && REPORT_KEY) ? '' : 'none';
+  const done=STAGE>=4 && REPORT_KEY;
+  $('btn-repdf').style.display = done && !EDIT ? '' : 'none';
+  $('btn-editrep').style.display = done && !EDIT ? '' : 'none';
+  $('btn-editsave').style.display = $('btn-editcancel').style.display = done && EDIT ? '' : 'none';
   // status line (also printed in the PDF)
   const hist=HISTORY.map(h=>`<span style="white-space:nowrap">✔ ${ar?STAGE_DEF[h.stage].ar:STAGE_DEF[h.stage].en}: <bdi>${h.name||'—'}</bdi> — <bdi dir="ltr">${h.at}</bdi></span>`).join(' &nbsp;•&nbsp; ');
-  $('status-cell').innerHTML=`<b>${STATUS_TXT[STAGE][ar?0:1]}</b>${hist?'<br><span class="hist">'+hist+'</span>':''}`;
+  const ed=EDITS.map(e=>`<span style="white-space:nowrap">✏️ ${ar?'عُدّل':'Edited'}: <bdi>${e.name||'—'}</bdi> — <bdi dir="ltr">${e.at}</bdi></span>`).join(' &nbsp; ');
+  $('status-cell').innerHTML=`<b>${STATUS_TXT[STAGE][ar?0:1]}</b>${hist?'<br><span class="hist">'+hist+'</span>':''}${ed?'<br><span class="hist">'+ed+'</span>':''}`;
   if(typeof setView==='function') setView();
 }
 function stageSignerName(s){ return s===1 ? $('supervisor').value.trim() : s===2 ? $('maint-name').value.trim() : $('sn-mgr').value.trim(); }
@@ -1334,23 +1342,37 @@ function showOnlineModal(nextStage, msg){
   $('send-modal').style.display='flex';
 }
 /* تقرير مكتمل: إعادة إنشاء ملف PDF (مثلاً بعد إصلاح الصور) وحفظه في السجل بدل القديم — نفس البيانات بدون تغيير المرحلة */
-async function refreshPdf(){
+async function refreshPdf(edit){
   const ar=LANG==='ar'; if(STAGE<4 || !REPORT_KEY) return;
-  if(!confirm(ar?'إنشاء ملف PDF جديد لهذا التقرير وحفظه في السجل بدل الملف القديم؟':'Create a new PDF for this report and save it in the log?')) return;
+  edit=edit===true;
+  if(!confirm(edit?(ar?'حفظ التعديلات؟ ينحفظ ملف PDF جديد في السجل ويتسجّل اسمك ووقت التعديل في التقرير.':'Save the changes? A new PDF is saved in the log and your name and the time are recorded.')
+    :(ar?'إنشاء ملف PDF جديد لهذا التقرير وحفظه في السجل بدل الملف القديم؟':'Create a new PDF for this report and save it in the log?'))) return;
+  const prevEdits=EDITS.slice();
+  if(edit){ const n=new Date(), p=x=>String(x).padStart(2,'0');
+    EDITS=EDITS.concat([{name:(window.NWAuth&&NWAuth.name)||'', at:`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())} ${p(n.getHours())}:${p(n.getMinutes())}`}]);
+    EDIT=false; applyStage(); }
   const busy=$('pdf-busy'), t=busy.querySelector('span'), o=t.textContent; t.textContent=ar?'جاري إنشاء الملف وحفظه...':'Creating and saving...'; busy.style.display='flex';
   try{
     const state=getState(true), pages=[await renderReportCanvas(''), ...(await photoPages())];
     const blob=buildPdf(pages, strToB64(JSON.stringify(state)), ''), name=pdfName().replace(/\.pdf$/,'-final.pdf'); LAST_PDF={blob,name};
     const res=await apiSave({action:'save', id:$('report-no').value, key:REPORT_KEY, fromStage:STAGE, state, pdf:await blobToB64(blob), pdfName:name, summary:reportSummary(), link:onlineLink()});
     if(!res||!res.ok) throw res||{error:'unknown'};
-    alert(ar?'✔ تم تحديث ملف PDF في السجل':'✔ PDF updated in the log');
+    if(edit){ EDIT_SNAP=null; if(typeof autosave==='function') autosave(); }
+    alert(edit?(ar?'✔ تم حفظ التعديل وتحديث ملف PDF في السجل':'✔ Changes saved and PDF updated in the log'):(ar?'✔ تم تحديث ملف PDF في السجل':'✔ PDF updated in the log'));
   }catch(err){ console.error(err); const c=err&&err.error;
-    alert(c==='forbidden'?(ar?'لا يمكنك تعديل تقرير كتبه موظف آخر.':'You cannot edit a report written by another employee.')
+    if(edit){ EDITS=prevEdits; EDIT=true; applyStage(); }   // ما انحفظ: يرجع لوضع التعديل
+    alert(c==='read_only'?(ar?'صلاحيتك «عرض» فقط — ما تقدر تعدّل التقرير.':'View-only access — you cannot edit the report.')
+      : c==='forbidden'?(ar?'لا يمكنك تعديل تقرير كتبه موظف آخر.':'You cannot edit a report written by another employee.')
       : c==='AUTH'?(ar?'انتهت مدة الدخول — سجّل الدخول ثم حاول مرة ثانية.':'Session expired — sign in and try again.')
       : (ar?'تعذّر الحفظ ('+(c||'')+')':'Save failed ('+(c||'')+')')); }
   finally{ busy.style.display='none'; t.textContent=o; }
 }
-$('btn-repdf').addEventListener('click',refreshPdf);
+$('btn-repdf').addEventListener('click',()=>refreshPdf(false));
+// ✏️ تعديل تقرير مكتمل (نسي شي): يفتح بيانات التقرير، والحفظ يسجّل الاسم والوقت ويحدّث ملف PDF
+$('btn-editrep').addEventListener('click',()=>{ EDIT_SNAP=getState(true); EDIT=true; applyStage(); window.scrollTo({top:0,behavior:'smooth'}); });
+$('btn-editsave').addEventListener('click',()=>refreshPdf(true));
+$('btn-editcancel').addEventListener('click',()=>{ if(!confirm(LANG==='ar'?'إلغاء التعديلات والرجوع للنسخة المحفوظة؟':'Discard changes and go back to the saved version?')) return;
+  EDIT=false; if(EDIT_SNAP) setState(EDIT_SNAP); EDIT_SNAP=null; applyStage(); });
 async function sendStageOnline(){
   if(STAGE>3 || !validateStage()) return;
   const ar=LANG==='ar';
