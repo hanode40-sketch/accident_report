@@ -1485,7 +1485,7 @@ $('sm-wa').addEventListener('click',async()=>{
     setTimeout(()=>URL.revokeObjectURL(url),30000);
     alert(ar?'تم تنزيل ملف PDF.\nسيفتح واتساب الآن مع الرسالة — أرفق الملف المنزّل في نفس المحادثة.':'The PDF was downloaded.\nWhatsApp will open with the message — attach the downloaded file in the same chat.');
   }
-  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
+  window.open('https://api.whatsapp.com/send?text='+encodeURIComponent(text),'_blank');
 });
 $('sm-copy').addEventListener('click',async()=>{
   const ar=LANG==='ar';
