@@ -153,6 +153,7 @@
   .e-f{margin-bottom:18px;min-width:0}
   .e-f>label{display:block;font-size:14.5px;color:#555;margin-bottom:9px}
   .e-f>label .en{color:#777}
+  html.bi-en .e-f>label .en,html.bi-en .e-sub2 .en,html.bi-en .pin-card h3 .en{color:inherit;font-weight:inherit;font-size:inherit}
   .e-f>label .req{color:var(--err);font-style:normal}
   .wi{width:100%;font:inherit;font-size:17px;padding:13px 14px;border:1px solid #bdbdbd;border-radius:8px;background:#fff;color:#111;min-height:54px}
   .wi::placeholder{color:#9a9a9a}
@@ -1837,8 +1838,25 @@ $('e-ver').textContent=$('app-ver').textContent;
 $('btn-edit').addEventListener('click',()=>{ PREVIEW=false; pushToWizard(); setView(); autosave(); window.scrollTo({top:0}); });
 
 // ===== Language =====
+/* الإنجليزي كامل: العناوين اللي مكتوبة بالعربي + <span class="en"> يختفي جزءها العربي، والباقي يترجم من القاموس */
+const BI_EN={"3- مكان الضرر": "3- Damage area", "مقدمة الحافلة": "Bus front", "مؤخرة الحافلة": "Bus rear", "الجنب الأيمن": "Right side", "الجنب الأيسر": "Left side", "السقف": "Roof", "الشمعات الأمامية": "Headlights", "الزجاج الأمامي": "Windshield", "الصدام الأمامي": "Front bumper", "الأنوار الخلفية": "Tail lights", "الزجاج الخلفي": "Rear glass", "الصدام الخلفي": "Rear bumper", "الإشارات": "Indicators", "زجاج الجوانب": "Side windows", "ركن الصدام": "Bumper corner", "المرايات": "Mirrors", "الزجاج العلوي": "Top glass", "الكفرات": "Tires", "أنوار الجوانب": "Side lights", "زجاج الباب": "Door glass", "غطاء الكفر": "Wheel cover", "4- وصف الحادث": "4- Accident description", "5- صور الحادث": "5- Accident photos", "6- التواقيع": "6- Signatures", "السائق المتسبب الأول:": "1st driver at fault:", "السائق المتسبب الثاني:": "2nd driver at fault:", "مسح": "Clear", "مباشر الحالة:": "Case supervisor:", "🟢 إرسال التقرير عبر واتساب": "🟢 Send report via WhatsApp", "اكتب ما حدث باختصار": "Briefly describe what happened", "سبب الحادث": "Accident cause", "لا توجد تقارير": "No reports",'1- بيانات الحادث':'1- Accident details','2- تفاصيل الحادث':'2- Accident description','3- تفاصيل الحادث':'3- Accident description','إذا تُرك فارغاً يُكتب في التقرير «لا يوجد»':'If left empty, the report shows "None"',
+  'سائق واحد':'One driver','سائقين':'Two drivers','إرسال للورشة':'Send to workshop',
+  'اختر من القائمة':'Choose from the list','اختر أو اكتب رقم الحافلة':'Choose or type the bus number','الفئة':'Category','اكتب موقع الكراج':'Type the depot location','مثال: 245000':'e.g. 245000',
+  'مثال: طريق جدة – مكة':'e.g. Jeddah – Makkah road','اتركه فارغاً إذا لا يوجد':'Leave empty if none','رقم اللوحة':'Plate No.','اسم مباشر الحالة':'Name of the person handling the case','مثال: 2xxxxxxxxx':'e.g. 2xxxxxxxxx'};
+function biLang(){ const en=LANG==='en', AR=/[\u0621-\u064A]/;
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT); let n;
+  while((n=w.nextNode())){ const p=n.parentElement; if(!p||p.closest('script,style,textarea,[data-ar],.sig-box')) continue;
+    if(n.__ar==null){ if(!AR.test(n.nodeValue)) continue; n.__ar=n.nodeValue; }
+    if(!en){ n.nodeValue=n.__ar; continue; }
+    const t=n.__ar.trim();
+    if(p.querySelector(':scope > .en')) n.nodeValue='';
+    else if(BI_EN[t]) n.nodeValue=n.__ar.replace(t,BI_EN[t]); }
+  document.querySelectorAll('input[placeholder],textarea[placeholder]').forEach(el=>{ if(el.dataset.phAr) return; if(el.__ph==null){ if(!AR.test(el.placeholder)) return; el.__ph=el.placeholder; }
+    el.placeholder=en&&BI_EN[el.__ph]?BI_EN[el.__ph]:el.__ph; });
+  document.documentElement.classList.toggle('bi-en',en); }
+let biT=0; new MutationObserver(()=>{ if(LANG!=='en'||biT) return; biT=setTimeout(()=>{ biT=0; biLang(); },60); }).observe(document.documentElement,{childList:true,subtree:true});
 function applyLang(){
-  const root=$('html-root'); root.lang=LANG; root.dir=LANG==='ar'?'rtl':'ltr';
+  const root=$('html-root'); root.lang=LANG; root.dir=LANG==='ar'?'rtl':'ltr'; setTimeout(biLang,0);
   document.querySelectorAll('[data-ar]').forEach(el=>el.textContent=el.dataset[LANG]);
   document.querySelectorAll('.sig-box').forEach(el=>el.dataset.label=LANG==='ar'?'التوقيع':'Signature');
   document.querySelectorAll('[data-ph-ar]').forEach(el=>el.placeholder=LANG==='ar'?el.dataset.phAr:el.dataset.phEn);
